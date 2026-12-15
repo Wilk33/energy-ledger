@@ -1,4 +1,7 @@
 configuration:
+  tariff: {name: "Taryfa - TAURON Dystrybucja", description: "G12 / G12w i G13 używają gotowych godzin. G11 używa stałych godzin użytkownika. Wybierz manual dla ręcznego harmonogramu z poprzedniej wersji."}
+  charge_on_days_off: {name: "Ładowanie w soboty, niedziele i święta", description: "Włącz, aby dopuścić oba okna również w dni wolne. Wyłączony przełącznik blokuje ładowanie przez cały dzień wolny od północy czasu lokalnego."}
+  fixed_winter_time: {name: "Stały czas zimowy licznika", description: "Wyłączone = czas lokalny. Włącz tylko dla licznika pracującego cały rok w UTC+01:00. Latem w Polsce okna przesuną się o godzinę później."}
   forecast_condition_enabled: {name: Warunek prognozy dla ładowania nocnego, description: Po włączeniu podaj encję prognozy w kWh. Start nocny wymaga prognozy poniżej suwaka progu produkcji. Brak danych oznacza standardowe zasady SOC.}
   forecast_entity: {name: Encja prognozy produkcji, description: Opcjonalny sensor prognozowanej energii w kWh. Wymagany przy włączonym warunku prognozy. Użyj prognozy dnia następującego po ładowaniu nocnym. Po zmianie zapisz i zrestartuj dodatek.}
   battery_soc_entity: {name: Encja SOC baterii, description: Oryginalny sensor SOC falownika Deye.}
@@ -15,18 +18,18 @@ configuration:
   prog5_charge_entity: {name: Prog5 Charge, description: Tryb programu 5 resetowany po ładowaniu.}
   prog6_charge_entity: {name: Prog6 Charge, description: Tryb programu 6 resetowany po ładowaniu.}
   grid_charge_entity: {name: Grid Charge, description: Globalne zezwolenie falownika na ładowanie z sieci.}
-  prog5_time_entity: {name: Prog5 Time, description: Sezonowa godzina początku popołudniowej strefy szczytowej.}
+  prog5_time_entity: {name: "Prog5 Time", description: "Wymagane dla G13. W trybie manual wpisana encja włącza synchronizację. G11, G12 i G12w pomijają to pole."}
   timezone: {name: Strefa czasowa, description: Strefa używana do harmonogramu i zmiany czasu.}
-  summer_start: {name: Początek lata, description: Data MM-DD początku sezonu letniego.}
-  winter_start: {name: Początek zimy, description: Data MM-DD początku sezonu zimowego.}
-  night_start: {name: Początek okna nocnego, description: Godzina rozpoczęcia obserwacji nocnej.}
-  night_end: {name: Koniec okna nocnego, description: Godzina twardego resetu nocnego.}
-  summer_day_start: {name: Początek dnia latem, description: Początek obserwacji dziennej w lecie.}
-  summer_day_end: {name: Koniec dnia latem, description: Twardy reset dzienny w lecie.}
-  summer_prog5_time: {name: Prog5 latem, description: Wartość Prog5 Time w sezonie letnim.}
-  winter_day_start: {name: Początek dnia zimą, description: Początek obserwacji dziennej zimą.}
-  winter_day_end: {name: Koniec dnia zimą, description: Twardy reset dzienny zimą.}
-  winter_prog5_time: {name: Prog5 zimą, description: Wartość Prog5 Time w sezonie zimowym.}
+  summer_start: {name: "Początek lata dla SOC", description: "MM-DD. W trybie manual zmienia też godziny. Taryfa G13 zawsze przechodzi na lato 1 kwietnia."}
+  winter_start: {name: "Początek zimy dla SOC", description: "MM-DD. W trybie manual zmienia też godziny. Taryfa G13 zawsze przechodzi na zimę 1 października."}
+  night_start: {name: "Początek okna nocnego - G11 i manual", description: "Początek obserwacji przed północą."}
+  night_end: {name: "Koniec okna nocnego - G11 i manual", description: "Godzina resetu po północy."}
+  summer_day_start: {name: Początek dnia latem - manual, description: Początek obserwacji dziennej w lecie.}
+  summer_day_end: {name: Koniec dnia latem - manual, description: Twardy reset dzienny w lecie.}
+  summer_prog5_time: {name: Prog5 latem - manual, description: Wartość Prog5 Time w sezonie letnim.}
+  winter_day_start: {name: "Początek dnia - G11 i manual", description: "G11 przez cały rok, manual zimą."}
+  winter_day_end: {name: "Koniec dnia - G11 i manual", description: "G11 przez cały rok, manual zimą."}
+  winter_prog5_time: {name: Prog5 zimą - manual, description: Wartość Prog5 Time w sezonie zimowym.}
   night_full_charge_minutes: {name: Czas pełnego ładowania nocą, description: Minuty dla referencyjnego zakresu SOC.}
   night_reference_soc_range: {name: Zakres SOC nocą, description: Referencyjna liczba punktów SOC.}
   night_safety_minutes: {name: Zapas nocny, description: Minuty zapasu przed twardym końcem.}

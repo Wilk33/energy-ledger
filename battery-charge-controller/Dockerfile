@@ -6,7 +6,7 @@ ARG BUILD_VERSION
 
 LABEL \
 	io.hass.name="Battery Charge Controller" \
-	io.hass.description="Safe Deye battery grid charging for TAURON G13" \
+	io.hass.description="Deye battery grid charging with TAURON tariffs or custom schedules" \
 	io.hass.arch="${BUILD_ARCH}" \
 	io.hass.type="app" \
 	io.hass.version="${BUILD_VERSION}"

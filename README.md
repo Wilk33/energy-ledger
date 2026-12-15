@@ -3,7 +3,7 @@
 Repozytorium zawiera dwie niezależne aplikacje Home Assistant OS:
 
 - **Energy Ledger** - magazyn wirtualny prosumenta i bieżący koszt energii TAURON G13.
-- **Battery Charge Controller** - automatyczne ładowanie baterii Deye nocą i przed popołudniową strefą szczytową. Szczegóły: [dokumentacja aplikacji](battery-charge-controller/DOCS.md).
+- **Battery Charge Controller** - automatyczne ładowanie baterii Deye w taryfach TAURON G11, G12, G12w i G13 lub według własnych godzin. Zobacz [ustawienia sterownika](battery-charge-controller/DOCS.md).
 
 ## Energy Ledger
 

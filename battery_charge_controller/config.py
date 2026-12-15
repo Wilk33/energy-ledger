@@ -63,7 +63,7 @@ class EntityMap:
 	capacity: tuple[str, str, str, str, str, str]
 	charge: tuple[str, str, str, str, str, str]
 	grid_charge: str
-	prog5_time: str
+	prog5_time: str | None
 
 
 @dataclass(frozen=True)
@@ -100,20 +100,47 @@ def _integer(options: dict[str, Any], key: str, default: int, minimum: int=0) ->
 	return value
 
 
+def _schedule(options: dict[str, Any], tariff: str) -> dict[str, Any]:
+	# TAURON 2026. Stop five minutes before each peak to allow time for reset.
+	if tariff in ("G12", "G12w"):
+		return {
+			"night_start": "22:00", "night_end": "05:55",
+			"summer_day_start": "13:00", "summer_day_end": "14:55",
+			"winter_day_start": "13:00", "winter_day_end": "14:55",
+		}
+	if tariff == "G13":
+		return {
+			"night_start": "22:00", "winter_night_start": "21:00", "night_end": "06:55",
+			"summer_day_start": "13:00", "summer_day_end": "18:55", "summer_prog5_time": "19:00",
+			"winter_day_start": "13:00", "winter_day_end": "15:55", "winter_prog5_time": "16:00",
+		}
+	if tariff == "G11":
+		return {
+			**options,
+			"summer_day_start": options.get("winter_day_start", "13:10"),
+			"summer_day_end": options.get("winter_day_end", "15:55"),
+		}
+	return options
+
+
 @dataclass(frozen=True)
 class AppConfig:
 	entities: EntityMap
+	tariff: str
+	charge_on_days_off: bool
+	fixed_winter_time: bool
 	timezone: ZoneInfo
 	summer_start: MonthDay
 	winter_start: MonthDay
 	night_start: ClockTime
+	winter_night_start: ClockTime
 	night_end: ClockTime
 	summer_day_start: ClockTime
 	summer_day_end: ClockTime
-	summer_prog5_time: ClockTime
+	summer_prog5_time: ClockTime | None
 	winter_day_start: ClockTime
 	winter_day_end: ClockTime
-	winter_prog5_time: ClockTime
+	winter_prog5_time: ClockTime | None
 	night: ChargeModel
 	day: ChargeModel
 	evaluation_seconds: int
@@ -134,6 +161,15 @@ class AppConfig:
 
 	@classmethod
 	def from_options(cls, options: dict[str, Any]) -> "AppConfig":
+		tariff=options.get("tariff", "manual")
+		if tariff not in ("G11", "G12", "G12w", "G13", "manual"):
+			raise ConfigurationError("Unknown tariff. Choose G11, G12, G12w, G13 or manual")
+		for key in ("charge_on_days_off", "fixed_winter_time"):
+			if not isinstance(options.get(key, False), bool):
+				raise ConfigurationError(f"Option {key} must be a boolean")
+		prog5_entity=None
+		if tariff == "G13" or (tariff == "manual" and str(options.get("prog5_time_entity") or "").strip()):
+			prog5_entity=_entity(options, "prog5_time_entity", "select")
 		capacity=tuple(_entity(options, f"prog{index}_capacity_entity", "number") for index in range(1, 7))
 		charge=tuple(_entity(options, f"prog{index}_charge_entity", "select") for index in range(1, 7))
 		entities=EntityMap(
@@ -141,7 +177,7 @@ class AppConfig:
 			capacity=capacity,
 			charge=charge,
 			grid_charge=_entity(options, "grid_charge_entity", "switch"),
-			prog5_time=_entity(options, "prog5_time_entity", "select"),
+			prog5_time=prog5_entity,
 		)
 		controlled=(*entities.capacity, *entities.charge, entities.grid_charge, entities.prog5_time)
 		if len(set(controlled)) != len(controlled):
@@ -154,24 +190,26 @@ class AppConfig:
 		winter_start=MonthDay.parse(options.get("winter_start", "10-01"))
 		if summer_start >= winter_start:
 			raise ConfigurationError("summer_start must be before winter_start")
-		night_start=ClockTime.parse(options.get("night_start", "22:00"))
-		night_end=ClockTime.parse(options.get("night_end", "06:55"))
-		if night_start.minutes <= night_end.minutes:
+		schedule=_schedule(options, tariff)
+		night_start=ClockTime.parse(schedule.get("night_start", "22:00"))
+		winter_night_start=ClockTime.parse(schedule["winter_night_start"]) if tariff == "G13" else night_start
+		night_end=ClockTime.parse(schedule.get("night_end", "06:55"))
+		if min(night_start, winter_night_start) <= night_end:
 			raise ConfigurationError("night window must cross midnight")
-		summer_day_start=ClockTime.parse(options.get("summer_day_start", "16:10"))
-		summer_day_end=ClockTime.parse(options.get("summer_day_end", "18:55"))
-		summer_prog5=ClockTime.parse(options.get("summer_prog5_time", "19:00"))
-		winter_day_start=ClockTime.parse(options.get("winter_day_start", "13:10"))
-		winter_day_end=ClockTime.parse(options.get("winter_day_end", "15:55"))
-		winter_prog5=ClockTime.parse(options.get("winter_prog5_time", "16:00"))
-		for name,start,end,prog5 in (
-			("summer", summer_day_start, summer_day_end, summer_prog5),
-			("winter", winter_day_start, winter_day_end, winter_prog5),
+		summer_day_start=ClockTime.parse(schedule.get("summer_day_start", "16:10"))
+		summer_day_end=ClockTime.parse(schedule.get("summer_day_end", "18:55"))
+		summer_prog5=ClockTime.parse(schedule.get("summer_prog5_time", "19:00")) if prog5_entity else None
+		winter_day_start=ClockTime.parse(schedule.get("winter_day_start", "13:10"))
+		winter_day_end=ClockTime.parse(schedule.get("winter_day_end", "15:55"))
+		winter_prog5=ClockTime.parse(schedule.get("winter_prog5_time", "16:00")) if prog5_entity else None
+		for name,start,end,prog5,evening in (
+			("summer", summer_day_start, summer_day_end, summer_prog5, night_start),
+			("winter", winter_day_start, winter_day_end, winter_prog5, winter_night_start),
 		):
-			if not start < end < prog5:
-				raise ConfigurationError(f"{name} day start, end and Prog5 time must be ordered")
-			if end.minutes >= night_start.minutes:
-				raise ConfigurationError(f"{name} day and night windows overlap")
+			if not night_end <= start < end < evening:
+				raise ConfigurationError(f"Invalid or overlapping {name} day and night windows")
+			if prog5 is not None and end >= prog5:
+				raise ConfigurationError(f"{name} day must end before Prog5 time")
 		reset_capacity=_number(options, "reset_capacity", 20)
 		if reset_capacity > 100:
 			raise ConfigurationError("reset_capacity must not exceed 100")
@@ -188,6 +226,9 @@ class AppConfig:
 		if verify_poll > verify_timeout:
 			raise ConfigurationError("verify_poll_seconds must not exceed verify_timeout_seconds")
 		return cls(
+			tariff=tariff,
+			charge_on_days_off=options.get("charge_on_days_off", False),
+			fixed_winter_time=options.get("fixed_winter_time", False),
 			forecast_condition_enabled=bool(options.get("forecast_condition_enabled", False)),
 			forecast_entity=_entity(options, "forecast_entity", "sensor") if options.get("forecast_condition_enabled", False) else None,
 			entities=entities,
@@ -195,6 +236,7 @@ class AppConfig:
 			summer_start=summer_start,
 			winter_start=winter_start,
 			night_start=night_start,
+			winter_night_start=winter_night_start,
 			night_end=night_end,
 			summer_day_start=summer_day_start,
 			summer_day_end=summer_day_end,

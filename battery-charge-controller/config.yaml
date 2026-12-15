@@ -1,6 +1,6 @@
 name: Battery Charge Controller
-description: Bezpieczne automatyczne ładowanie baterii Deye według godzin TAURON G13
-version: "1.2.2"
+description: Ładowanie baterii Deye według taryf TAURON G11, G12, G12w, G13 lub własnych godzin
+version: "1.3.0"
 slug: battery-charge-controller
 url: "https://github.com/Wilk33/energy-ledger"
 init: false
@@ -12,6 +12,9 @@ arch:
   - aarch64
   - amd64
 options:
+  tariff: manual
+  charge_on_days_off: false
+  fixed_winter_time: false
   forecast_condition_enabled: false
   battery_soc_entity: sensor.deye_deye_10kw_battery_soc
   prog1_capacity_entity: number.deye_deye_10kw_prog1_capacity
@@ -59,6 +62,9 @@ options:
   device_name: Ładowanie baterii
   log_level: INFO
 schema:
+  tariff: list(G11|G12|G12w|G13|manual)
+  charge_on_days_off: bool
+  fixed_winter_time: bool
   forecast_condition_enabled: bool
   forecast_entity: str?
   battery_soc_entity: str
@@ -75,7 +81,7 @@ schema:
   prog5_charge_entity: str
   prog6_charge_entity: str
   grid_charge_entity: str
-  prog5_time_entity: str
+  prog5_time_entity: str?
   timezone: str
   summer_start: str
   winter_start: str

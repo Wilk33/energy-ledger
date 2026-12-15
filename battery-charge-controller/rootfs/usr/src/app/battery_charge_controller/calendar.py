@@ -74,6 +74,11 @@ def is_workday(value: date) -> bool:
 	return value.weekday() < 5 and value not in polish_public_holidays(value.year)
 
 
+def charging_allowed(value: datetime, config: AppConfig) -> bool:
+	# The user's weekend/holiday lock always follows local civil midnight.
+	return config.charge_on_days_off or is_workday(value.astimezone(config.timezone).date())
+
+
 def season_for(value: date, config: AppConfig) -> Season:
 	marker=(value.month, value.day)
 	start=(config.summer_start.month, config.summer_start.day)
@@ -81,28 +86,45 @@ def season_for(value: date, config: AppConfig) -> Season:
 	return Season.SUMMER if start <= marker < end else Season.WINTER
 
 
+def _summer_schedule(day: date, config: AppConfig) -> bool:
+	# The operator's dates are independent of the user's seasonal SOC settings.
+	if config.tariff == "G13":
+		return 4 <= day.month <= 9
+	return season_for(day, config) is Season.SUMMER
+
+
+def _meter_zone(config: AppConfig):
+	return timezone(timedelta(hours=1)) if config.fixed_winter_time else config.timezone
+
+
 def _at(day: date, clock: ClockTime, config: AppConfig) -> datetime:
-	return datetime.combine(day, time(clock.hour, clock.minute), config.timezone)
+	return datetime.combine(day, time(clock.hour, clock.minute), _meter_zone(config)).astimezone(config.timezone)
+
+
+def prog5_value(value: datetime, config: AppConfig) -> str | None:
+	if config.entities.prog5_time is None:
+		return None
+	day=value.astimezone(config.timezone).date()
+	clock=config.summer_prog5_time if _summer_schedule(day, config) else config.winter_prog5_time
+	return _at(day, clock, config).strftime("%H:%M")
 
 
 def window_for(value: datetime, segment: Segment, config: AppConfig) -> ChargeWindow:
 	if value.tzinfo is None:
 		raise ValueError("Timestamp must include a timezone")
-	local=value.astimezone(config.timezone)
-	season=season_for(local.date(), config)
+	meter=value.astimezone(_meter_zone(config))
+	day=meter.date()
 	if segment is Segment.DAY:
-		start_clock=config.summer_day_start if season is Season.SUMMER else config.winter_day_start
-		end_clock=config.summer_day_end if season is Season.SUMMER else config.winter_day_end
-		start=_at(local.date(), start_clock, config)
-		end=_at(local.date(), end_clock, config)
-		return ChargeWindow(segment, season, start, end, f"day:{local.date().isoformat()}")
-	minutes=local.hour*60+local.minute
-	if minutes < config.night_end.minutes:
-		end_day=local.date()
+		summer=_summer_schedule(day, config)
+		start=_at(day, config.summer_day_start if summer else config.winter_day_start, config)
+		end=_at(day, config.summer_day_end if summer else config.winter_day_end, config)
+		return ChargeWindow(segment, season_for(day, config), start, end, f"day:{day.isoformat()}")
+	if value.astimezone(timezone.utc) < _at(day, config.night_end, config).astimezone(timezone.utc):
+		end_day=day
 		start_day=end_day-timedelta(days=1)
 	else:
-		start_day=local.date()
+		start_day=day
 		end_day=start_day+timedelta(days=1)
-	start=_at(start_day, config.night_start, config)
+	start=_at(start_day, config.night_start if _summer_schedule(start_day, config) else config.winter_night_start, config)
 	end=_at(end_day, config.night_end, config)
 	return ChargeWindow(segment, season_for(end_day, config), start, end, f"night:{end_day.isoformat()}")

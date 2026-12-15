@@ -1,3 +1,3 @@
-"""Automatyczne ładowanie baterii Deye według taryfy G13."""
+"""Ładowanie baterii Deye według taryf TAURON lub własnego harmonogramu."""
 
-__version__="1.2.2"
+__version__="1.3.0"

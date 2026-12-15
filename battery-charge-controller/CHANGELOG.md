@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- W zakładce Konfiguracja można wybrać G11, G12, G12w, G13 TAURON lub własny harmonogram (manual). Domyślny tryb manual zachowuje godziny po aktualizacji.
+- Dodano zgodę na ładowanie w soboty, niedziele i święta oraz opcję stałego czasu zimowego licznika. Domyślnie obie opcje są wyłączone.
+- G11, G12 i G12w działają bez odczytu i zapisu Prog5 Time. G13 synchronizuje tę godzinę automatycznie.
+- Sterownik uwzględnia otwarcie okna i planowany start przy ustalaniu następnej oceny. Koniec okna wywołuje reset również przy chwilowym braku SOC.
+- Bez zmian pozostają encje MQTT, nastawy i cel SOC, kalibracja czasu, warunek prognozy i kontrola po 5 minutach.
+
 ## 1.2.2
 
 - Dodano kontrolę Capacity aktywnego programu, trybu Charge i Grid Charge po 5 minutach od zakończenia startu.

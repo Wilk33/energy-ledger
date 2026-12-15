@@ -13,7 +13,7 @@ from typing import Any
 
 import aiohttp
 
-from .calendar import Segment, Season, is_workday, season_for, window_for
+from .calendar import Segment, Season, charging_allowed, prog5_value, window_for
 from .config import AppConfig
 from .decision import DecisionAction, evaluate_segment
 from .executor import CommandExecutor
@@ -56,30 +56,35 @@ class BatteryChargeRuntime:
 		self.synced_prog5_value: str | None=None
 		self.evaluate_lock=asyncio.Lock()
 		self.stop_event=asyncio.Event()
+		self.timer_changed=asyncio.Event()
+		self.planned_start: datetime | None=None
 		self.verify_charge_at: datetime | None=None
 
 	@property
 	def watched_entities(self) -> set[str]:
 		entities=self.config.entities
-		watched={entities.battery_soc, entities.grid_charge, entities.prog5_time, *entities.capacity, *entities.charge}
+		watched={entities.battery_soc, entities.grid_charge, *entities.capacity, *entities.charge}
+		if entities.prog5_time:
+			watched.add(entities.prog5_time)
 		if self.config.forecast_condition_enabled and self.config.forecast_entity:
 			watched.add(self.config.forecast_entity)
 		return watched
 
-	def _prog5_value(self, now: datetime) -> str:
-		season=season_for(now.date(), self.config)
-		clock=self.config.summer_prog5_time if season is Season.SUMMER else self.config.winter_prog5_time
-		return str(clock)
-
 	async def _sync_prog5(self, now: datetime):
-		expected=self._prog5_value(now)
-		if self.synced_prog5_value == expected:
+		expected=prog5_value(now, self.config)
+		if expected is None or self.synced_prog5_value == expected:
 			return
 		await self.executor.sync_prog5_time(expected)
 		self.synced_prog5_value=expected
 
 	async def initialize(self, now: datetime | None=None):
 		local=(now or datetime.now(timezone.utc)).astimezone(self.config.timezone)
+		LOGGER.info("Taryfa=%s, zegar=%s, ładowanie w dni wolne=%s, Prog5 Time=%s",
+			self.config.tariff, "UTC+01:00" if self.config.fixed_winter_time else self.config.timezone,
+			self.config.charge_on_days_off, prog5_value(local, self.config) or "pomijany")
+		for segment in (Segment.NIGHT, Segment.DAY):
+			window=window_for(local, segment, self.config)
+			LOGGER.info("Okno %s od %s do %s, sezon SOC=%s",segment.value,window.start,window.end,window.season.value)
 		self.mqtt.publish_discovery()
 		self.mqtt.publish_settings(self.settings.settings)
 		self.mqtt.publish_durations(None, None)
@@ -133,7 +138,7 @@ class BatteryChargeRuntime:
 		window=window_for(now, segment, self.config)
 		if not window.contains(now):
 			return False
-		if not is_workday(now.astimezone(self.config.timezone).date()):
+		if not charging_allowed(now, self.config):
 			return False
 		settings=self.settings.settings
 		enabled=settings.night_enabled if segment is Segment.NIGHT else settings.day_enabled
@@ -173,6 +178,7 @@ class BatteryChargeRuntime:
 			await self.executor.full_reset("startup_partial_state")
 
 	async def _reset(self, reason: str, mark_completed: bool=False):
+		self.planned_start=None
 		self.state=ControllerState.RESETTING
 		window=self.active_window
 		try:
@@ -190,7 +196,6 @@ class BatteryChargeRuntime:
 		self.mqtt.publish_durations(None, None)
 
 	async def apply_command(self, command: MqttCommand, now: datetime | None=None):
-		local=(now or datetime.now(timezone.utc)).astimezone(self.config.timezone)
 		try:
 			if command.key.endswith("_enabled"):
 				self.settings.apply_switch(command.key, command.value)
@@ -211,12 +216,13 @@ class BatteryChargeRuntime:
 				if self.active_segment is Segment.DAY:
 					await self._reset("day_disabled")
 			return
-		await self.evaluate(local)
+		await self.evaluate(now)
 
 	async def evaluate(self, now: datetime | None=None):
 		async with self.evaluate_lock:
 			local=(now or datetime.now(timezone.utc)).astimezone(self.config.timezone)
-			if not is_workday(local.date()):
+			self.planned_start=None
+			if not charging_allowed(local, self.config):
 				if self.active_segment is not None:
 					await self._reset("non_workday")
 				else:
@@ -224,11 +230,14 @@ class BatteryChargeRuntime:
 					self.mqtt.publish_durations(None, None)
 				LOGGER.info("Ładowanie nocne i dzienne zablokowane: %s jest dniem wolnym",local.date())
 				return
+			if self.active_window is not None and not self.active_window.contains(local):
+				await self._reset("hard_stop", mark_completed=True)
+				return
 			await self._sync_prog5(local)
 			soc=parse_soc(await self.home_assistant.get_state(self.config.entities.battery_soc))
 			if self.active_segment is not None:
 				if soc is None:
-					if self.last_valid_soc_at is None or (local-self.last_valid_soc_at).total_seconds() >= self.config.soc_stale_seconds:
+					if self.last_valid_soc_at is None or (local.astimezone(timezone.utc)-self.last_valid_soc_at.astimezone(timezone.utc)).total_seconds() >= self.config.soc_stale_seconds:
 						await self._reset("stale_soc")
 					else:
 						if self.verify_charge_at is not None and local.astimezone(timezone.utc) >= self.verify_charge_at:
@@ -269,7 +278,7 @@ class BatteryChargeRuntime:
 			segment=None
 			day_window=window_for(local, Segment.DAY, self.config)
 			night_window=window_for(local, Segment.NIGHT, self.config)
-			if day_window.contains(local) and is_workday(local.date()):
+			if day_window.contains(local):
 				segment=Segment.DAY
 				window=day_window
 			elif night_window.contains(local):
@@ -302,10 +311,13 @@ class BatteryChargeRuntime:
 				LOGGER.info("Zaplanowano kontrolę trzech ustawień ładowania za 5 min: %s",self.verify_charge_at.isoformat())
 				self.active_segment=segment
 				self.active_window=window
+				self.timer_changed.set()
 				self.last_valid_soc_at=local
 				self.state=self._charging_state(segment)
 				self.mqtt.publish_durations(0, self._seconds_until(window.end, local))
 			elif decision.action is DecisionAction.WAIT:
+				self.planned_start=decision.start_at
+				self.timer_changed.set()
 				self.state=ControllerState.WAITING_NIGHT if segment is Segment.NIGHT else ControllerState.WAITING_DAY
 				starts=self._seconds_until(decision.start_at, local)
 				ends=self._seconds_until(window.end, local)
@@ -318,7 +330,7 @@ class BatteryChargeRuntime:
 		while not self.stop_event.is_set():
 			try:
 				async for event in self.home_assistant.state_events(self.watched_entities):
-					await self.evaluate(datetime.now(timezone.utc))
+					await self.evaluate()
 			except asyncio.CancelledError:
 				raise
 			except Exception as error:
@@ -336,9 +348,13 @@ class BatteryChargeRuntime:
 				LOGGER.exception("Błąd obsługi komendy MQTT %s: %s", command.key, error)
 
 	async def _timer_loop(self):
+		first=True
 		while not self.stop_event.is_set():
+			self.timer_changed.clear()
+			delay=0 if first else self.next_delay(datetime.now(timezone.utc))
+			first=False
 			try:
-				await asyncio.wait_for(self.stop_event.wait(), timeout=self.next_delay(datetime.now(timezone.utc)))
+				await asyncio.wait_for(self.timer_changed.wait(), timeout=delay)
 			except asyncio.TimeoutError:
 				try:
 					await self.evaluate()
@@ -354,17 +370,20 @@ class BatteryChargeRuntime:
 
 	def next_delay(self, now: datetime) -> float:
 		delay=float(self.config.evaluation_seconds)
-		if self.verify_charge_at is not None:
-			delay=min(delay,max(0.1,(self.verify_charge_at-now.astimezone(timezone.utc)).total_seconds()))
+		utc=now.astimezone(timezone.utc)
+		for deadline in (self.verify_charge_at, self.planned_start):
+			if deadline is not None:
+				delay=min(delay,(deadline.astimezone(timezone.utc)-utc).total_seconds())
 		local=now.astimezone(self.config.timezone)
 		midnight=local.replace(hour=0, minute=0, second=0, microsecond=0)+timedelta(days=1)
-		delay=min(delay,(midnight.astimezone(timezone.utc)-now.astimezone(timezone.utc)).total_seconds())
+		delay=min(delay,(midnight.astimezone(timezone.utc)-utc).total_seconds())
 		if self.active_window is not None:
-			remaining=(self.active_window.end.astimezone(timezone.utc)-now.astimezone(timezone.utc)).total_seconds()
-			if remaining > 0:
-				delay=min(delay, remaining)
-			else:
-				delay=0.1
+			delay=min(delay,(self.active_window.end.astimezone(timezone.utc)-utc).total_seconds())
+		elif charging_allowed(local, self.config):
+			for segment in (Segment.DAY, Segment.NIGHT):
+				start=window_for(local,segment,self.config).start.astimezone(timezone.utc)
+				if start > utc:
+					delay=min(delay,(start-utc).total_seconds())
 		return max(0.1, delay)
 
 	async def run(self):

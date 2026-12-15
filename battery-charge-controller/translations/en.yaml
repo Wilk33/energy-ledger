@@ -1,4 +1,7 @@
 configuration:
+  tariff: {name: "Tariff - TAURON Dystrybucja", description: "G12 / G12w and G13 use preset schedules. G11 uses your fixed hours. Choose manual for the previous custom schedule."}
+  charge_on_days_off: {name: "Charge on weekends and Polish public holidays", description: "Enable both scheduled windows on days off. When disabled, charging stops at local midnight before a day off."}
+  fixed_winter_time: {name: "Fixed winter meter time", description: "Off uses local time. Enable only if the meter uses UTC+01:00 year round. In Poland the windows then run one hour later in summer."}
   forecast_condition_enabled: {name: Night charging forecast condition, description: When enabled configure an energy forecast sensor in kWh. Night start requires forecast below the production threshold slider. Missing data uses standard SOC rules.}
   forecast_entity: {name: Production forecast entity, description: Optional energy forecast sensor in kWh. Required when the forecast condition is enabled. Select the forecast for the day following overnight charging. Save and restart after changes.}
   battery_soc_entity: {name: Battery SOC entity, description: Original Deye inverter battery SOC sensor.}
@@ -15,18 +18,18 @@ configuration:
   prog5_charge_entity: {name: Prog5 Charge, description: Program 5 charge mode reset after charging.}
   prog6_charge_entity: {name: Prog6 Charge, description: Program 6 charge mode reset after charging.}
   grid_charge_entity: {name: Grid Charge, description: Inverter global grid charging switch.}
-  prog5_time_entity: {name: Prog5 Time, description: Seasonal afternoon peak start time.}
+  prog5_time_entity: {name: "Prog5 Time", description: "Required for G13. A configured entity enables synchronization in manual mode. G11, G12 and G12w ignore this field."}
   timezone: {name: Time zone, description: Time zone used by schedules and DST.}
-  summer_start: {name: Summer start, description: MM-DD date starting the summer season.}
-  winter_start: {name: Winter start, description: MM-DD date starting the winter season.}
-  night_start: {name: Night window start, description: Start of night observation.}
-  night_end: {name: Night window end, description: Hard night reset time.}
-  summer_day_start: {name: Summer day start, description: Summer day observation start.}
-  summer_day_end: {name: Summer day end, description: Summer day hard reset.}
-  summer_prog5_time: {name: Summer Prog5 time, description: Prog5 Time value in summer.}
-  winter_day_start: {name: Winter day start, description: Winter day observation start.}
-  winter_day_end: {name: Winter day end, description: Winter day hard reset.}
-  winter_prog5_time: {name: Winter Prog5 time, description: Prog5 Time value in winter.}
+  summer_start: {name: "Summer SOC start", description: "MM-DD. Also changes manual schedules. The G13 tariff always switches on April 1."}
+  winter_start: {name: "Winter SOC start", description: "MM-DD. Also changes manual schedules. The G13 tariff always switches on October 1."}
+  night_start: {name: "Night start - G11 and manual", description: "Start of observation before midnight."}
+  night_end: {name: "Night end - G11 and manual", description: "Reset time after midnight."}
+  summer_day_start: {name: Summer day start - manual, description: Summer day observation start.}
+  summer_day_end: {name: Summer day end - manual, description: Summer day hard reset.}
+  summer_prog5_time: {name: Summer Prog5 time - manual, description: Prog5 Time value in summer.}
+  winter_day_start: {name: "Day start - G11 and manual", description: "All year for G11, winter for manual."}
+  winter_day_end: {name: "Day end - G11 and manual", description: "All year for G11, winter for manual."}
+  winter_prog5_time: {name: Winter Prog5 time - manual, description: Prog5 Time value in winter.}
   night_full_charge_minutes: {name: Night full charge time, description: Minutes for the reference SOC range.}
   night_reference_soc_range: {name: Night SOC range, description: Reference number of SOC points.}
   night_safety_minutes: {name: Night safety margin, description: Extra minutes before the hard stop.}

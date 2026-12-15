@@ -148,6 +148,8 @@ class CommandExecutor:
 	async def sync_prog5_time(self, expected: str):
 		async with self.lock:
 			entity=self.config.entities.prog5_time
+			if entity is None:
+				return
 			current=await self._read_available(entity)
 			if _matches(current, expected):
 				return

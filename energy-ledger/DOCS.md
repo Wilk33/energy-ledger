@@ -51,3 +51,11 @@ Eksport rozliczany jest najpierw w swojej strefie, a nadwyżka w pozostałych we
 Profil fakturowy od października zawiera stałą sieciową 10,86 zł netto i abonament 0 zł, zgodnie z przekazaną fakturą. Opłata mocowa pozostaje w `additional_fixed_monthly` (29,5815 zł brutto przed zaokrągleniem). Inne umowy mogą wymagać własnych stawek. W trybie ręcznym aktualizacja katalogu nie zmienia cen.
 
 Poprawność kalkulatora nie oznacza zgodności odczytów falownika z godzinowo bilansowanymi odczytami operatora. Wartości pozostają brutto. Poziom DEBUG pokazuje import, eksport i niedobory w każdej strefie oraz składniki kwoty.
+
+## Aktualizacje taryfy od stycznia 2027
+
+W trybie automatycznym pozostaw włączone `tariff_update_enabled` i dotychczasowy adres HTTPS w `tariff_catalog_url`. Dodatek pobiera katalog przy starcie i co 6 godzin. Po błędzie pobierania korzysta z ostatniej poprawnej kopii lub taryfy dołączonej do dodatku. Wpis pobrany z wyprzedzeniem obowiązuje od początku odpowiedniego miesiąca w Europe/Warsaw. Czujnik wersji taryfy pokazuje aktywny wpis.
+
+Dla prosumenta G13 z przyłączem trójfazowym katalog 2027 obejmuje opłatę sieciową 13,20 zł i abonament sprzedawcy 7,07 zł miesięcznie netto. Opłata mocowa pozostaje w ustawieniu `additional_fixed_monthly` w zł brutto. Uwzględnij tam tylko opłaty spoza katalogu. Dokumenty źródłowe to [taryfa sprzedaży, pkt 5](https://bip.ure.gov.pl/download/3/21400/TauronSprzedaz.pdf#page=11) i [taryfa dystrybucji, pkt 7](https://bip.ure.gov.pl/download/3/21397/TauronDystrybucja.pdf#page=46).
+
+Aby opublikować kolejne ceny, dopisz wpis z datami pełnych miesięcy i źródłami w `energy_ledger/data/tauron-g13.json`, zachowując historię. Uruchom `python tools/sync_runtime.py` i testy. Opublikuj źródłowy JSON i jego kopię w katalogu dodatku na gałęzi main. Numer wersji dodatku może pozostać ten sam. Rozliczenie używa miesięcznych sum energii, więc zmiana w środku miesiąca wymaga osobnego sposobu podziału zużycia.

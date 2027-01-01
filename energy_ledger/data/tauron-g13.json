@@ -3,7 +3,10 @@
 	"sources": [
 		"TAURON invoice issued 2026-10-02 for settlement period 2026-09-01 through 2026-09-30",
 		"https://www.tauron-dystrybucja.pl/-/media/offer-documents/dystrybucja/aktualna-taryfa/stawki-brutto-w-grupach-g-na-rok-2026.ashx",
-		"https://bip.ure.gov.pl/download/3/20340/TauronSprzedaz.pdf"
+		"https://bip.ure.gov.pl/download/3/20340/TauronSprzedaz.pdf",
+		"https://bip.ure.gov.pl/download/3/21400/TauronSprzedaz.pdf#page=11",
+		"https://bip.ure.gov.pl/download/3/21397/TauronDystrybucja.pdf#page=46",
+		"https://podatki.gov.pl/akcyza/stawki-podatkowe"
 	],
 	"tariffs": [
 		{
@@ -46,6 +49,21 @@
 			"import_fees": {"oze": 0.00730, "cogeneration": 0.00300},
 			"fixed_monthly": 10.86,
 			"notes": "User invoice issued 2026-11-04 for October: network 10.86 PLN net, subscription 0. Capacity 24.05 PLN net remains additional_fixed_monthly. Customer-specific invoice profile, not a universal subscription exemption."
+		},
+		{
+			"id": "tauron-g13-2027-01",
+			"provider": "TAURON",
+			"tariff": "G13",
+			"valid_from": "2027-01-01",
+			"valid_to": "2027-12-31",
+			"prices": "net",
+			"vat_rate": 0.23,
+			"energy": {"morning_peak": 0.47180, "afternoon_peak": 0.78300, "other": 0.42600},
+			"distribution": {"morning_peak": 0.20830, "afternoon_peak": 0.37340, "other": 0.03860},
+			"quality": 0.03580,
+			"import_fees": {"oze": 0.00640, "cogeneration": 0.00341},
+			"fixed_monthly": 20.27,
+			"notes": "Three-phase prosumer. Fixed = network 13.20 + seller subscription 7.07 PLN net. Energy includes 0.005 PLN/kWh excise. Capacity charge remains in additional_fixed_monthly."
 		}
 	]
 }

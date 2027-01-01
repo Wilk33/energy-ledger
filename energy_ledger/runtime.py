@@ -80,6 +80,7 @@ class EnergyLedgerRuntime:
 		self.home_assistant=HomeAssistantClient(session, token)
 		self.ledger=None
 		self.mqtt=None
+		self.catalog=[]
 		self.tariff_version="unknown"
 		self.data_quality="stale"
 		self.stop_event=asyncio.Event()
@@ -115,8 +116,9 @@ class EnergyLedgerRuntime:
 		self.ledger.monthly_bill_correction_pln=self.config.monthly_bill_correction_pln
 		LOGGER.info("Stała korekta miesięcznej kwoty brutto: %s PLN",self.config.monthly_bill_correction_pln)
 		for event in events:
+			self._advance(event.occurred_at)
 			self.ledger.process_total(event.kind, event.value, event.occurred_at)
-		self.ledger.advance_to(now)
+		self._advance(now)
 		self.store.save_ledger(self.ledger)
 		coordinator=CorrectionCoordinator(self.store)
 		async def reset():
@@ -135,20 +137,60 @@ class EnergyLedgerRuntime:
 		updated=False
 		if self.config.tariff_update_enabled and self.config.tariff_catalog_url:
 			try:
-				await update_catalog(self.session, self.config.tariff_catalog_url, self.cache_catalog)
+				await update_catalog(self.session, self.config.tariff_catalog_url, self.cache_catalog, required_day=datetime.now(WARSAW).date())
 				updated=True
 			except Exception as error:
 				LOGGER.warning("Tariff update failed, using last valid catalog: %s", error)
-		for path,quality in ((self.cache_catalog, "ok" if updated else "catalog-fallback"), (BUILTIN_CATALOG, "catalog-fallback")):
-			if not path.exists():
-				continue
+		entries=[]
+		today=datetime.now(WARSAW).date()
+		quality="catalog-fallback"
+		for path in (self.cache_catalog, BUILTIN_CATALOG):
+			if path.exists():
+				try:
+					items=load_catalog(path)
+					entries.extend(items)
+					if updated and path == self.cache_catalog:
+						select_tariff(items,today)
+						quality="ok"
+				except CatalogError as error:
+					LOGGER.warning("Tariff catalog %s: %s",path,error)
+		entry=select_tariff(entries,today)
+		self.catalog=entries
+		self.data_quality=quality
+		return entry
+
+	def _advance(self, instant: datetime):
+		if self.config.manual_prices_enabled:
+			self.ledger.advance_to(instant)
+			return
+		# Monthly totals are repriced as a whole. Close each month with its own rates.
+		period=self.ledger.state.current_period
+		target=instant.astimezone(WARSAW).strftime("%Y-%m")
+		while True:
+			day=date.fromisoformat(period+"-01")
+			entry=select_tariff(self.catalog,day)
+			rates=self.config.effective_rates(entry.rates)
+			if period > self.ledger.state.current_period:
+				self.ledger.advance_to(datetime(day.year,day.month,1,tzinfo=WARSAW))
+			if self.tariff_version != entry.identifier or self.ledger.rates != rates:
+				LOGGER.info("Cennik %s dla okresu %s",entry.identifier,period)
+				self.ledger.rates=rates
+				self.tariff_version=entry.identifier
+				self.ledger.reconcile_zones()
+			if period >= target:
+				break
+			period=(day.replace(day=28)+timedelta(days=4)).strftime("%Y-%m")
+
+	async def _refresh_loop(self):
+		while True:
+			await asyncio.sleep(6*3600)
 			try:
-				entry=select_tariff(load_catalog(path), datetime.now(WARSAW).date())
-				self.data_quality=quality
-				return entry
-			except CatalogError as error:
-				LOGGER.warning("Tariff catalog %s is unusable: %s", path, error)
-		raise RuntimeError("No valid tariff catalog is available")
+				await self._load_tariff()
+				self._advance(datetime.now(timezone.utc))
+				self.store.save_ledger(self.ledger)
+				self.publish()
+			except (CatalogError, OSError) as error:
+				LOGGER.warning("Nie udało się odświeżyć cennika: %s",error)
 
 	def publish(self):
 		if self.mqtt is None or self.ledger is None:
@@ -160,6 +202,8 @@ class EnergyLedgerRuntime:
 	async def run(self):
 		await self.initialize()
 		tasks=[asyncio.create_task(self._stream_loop()), asyncio.create_task(self._calendar_loop())]
+		if self.config.tariff_update_enabled and self.config.tariff_catalog_url and not self.config.manual_prices_enabled:
+			tasks.append(asyncio.create_task(self._refresh_loop()))
 		await self.stop_event.wait()
 		for task in tasks:
 			task.cancel()
@@ -171,6 +215,7 @@ class EnergyLedgerRuntime:
 		while not self.stop_event.is_set():
 			try:
 				async for event in self.home_assistant.event_stream(self.config.import_entity, self.config.export_entity):
+					self._advance(event.occurred_at)
 					if self.ledger.process_total(event.kind, event.value, event.occurred_at):
 						self.store.save_ledger(self.ledger)
 						self.publish()
@@ -186,7 +231,11 @@ class EnergyLedgerRuntime:
 				await asyncio.wait_for(self.stop_event.wait(), timeout=60)
 			except asyncio.TimeoutError:
 				before=self.ledger.state.current_period
-				self.ledger.advance_to(datetime.now(timezone.utc))
+				try:
+					self._advance(datetime.now(timezone.utc))
+				except CatalogError as error:
+					LOGGER.error('Brak taryfy do rozliczenia: %s',error)
+					continue
 				if self.ledger.state.current_period != before:
 					self.store.save_ledger(self.ledger)
 					self.publish()

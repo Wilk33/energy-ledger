@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+
+- Stawki G13 na rok 2027. Odświeżanie katalogu co 6 godzin, zmiana cen na granicy miesiąca i dobór stawek przy odtwarzaniu historii.
+
 ## 1.2.3
 
 - Poprawiono aktualizację dodatku z wersji 1.2.1: pusta korekta rachunku jest opcjonalna w schemacie Supervisora. Usunięto domyślne `null`, które Supervisor traktował jako brak wartości wymaganej i odrzucał aktualizację.

@@ -25,7 +25,7 @@ Od października profil fakturowy uwzględnia abonament 0 zł i stałą sieciow�
 - przenosi dodatni magazyn na kolejny miesiąc,
 - zamyka ujemny magazyn i koszt na końcu miesiąca, po czym zaczyna następny miesiąc od zera,
 - stosuje ręczną korektę tylko raz i zeruje ustawienie po trwałym zapisaniu korekty,
-- pobiera wersjonowany katalog taryfy przy uruchomieniu i zachowuje ostatnią poprawną kopię,
+- pobiera wersjonowany katalog taryfy przy uruchomieniu i co 6 godzin i zachowuje ostatnią poprawną kopię,
 - pozwala całkowicie zastąpić taryfę ręcznie,
 - publikuje stan, koszty, import strefowy i diagnostykę przez MQTT Discovery.
 - rozdziela opłatę jakościową od opłat OZE i kogeneracyjnej zgodnie z fakturą za wrzesień 2026,
@@ -58,7 +58,7 @@ Przy pierwszym uruchomieniu aplikacja odtwarza bieżący miesiąc z historii Hom
 
 ## Taryfa i ceny
 
-Wbudowany katalog `tauron-g13-2026-invoice-verified` obowiązuje od 1 lutego do 31 grudnia 2026 r. Stawki zostały potwierdzone fakturą TAURON wystawioną 2 października 2026 r. za wrzesień 2026 r. Katalog zawiera wartości netto i VAT 23%:
+Historyczny wpis `tauron-g13-2026-invoice-verified` obowiązuje od 1 lutego do 31 grudnia 2026 r. Stawki zostały potwierdzone fakturą TAURON wystawioną 2 października 2026 r. za wrzesień 2026 r. Katalog zawiera wartości netto i VAT 23%:
 
 - ceny sprzedaży energii TAURON Sprzedaż G13,
 - stawki zmienne dystrybucji G13,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -61,6 +62,8 @@ def load_catalog(path: Path) -> list[TariffEntry]:
 			valid_to=date.fromisoformat(item["valid_to"])
 			if valid_to < valid_from or item["prices"] != "net":
 				raise CatalogError("Dates or prices flag are invalid")
+			if valid_from.day != 1 or valid_to.day != monthrange(valid_to.year,valid_to.month)[1]:
+				raise CatalogError("Monthly tariffs must cover complete calendar months")
 			entries.append(TariffEntry(
 				identifier=str(item["id"]),
 				provider=str(item["provider"]),
